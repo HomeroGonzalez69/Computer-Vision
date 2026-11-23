@@ -178,7 +178,8 @@ static vector<float> dijkstra(const Mat& image, const Mat& saliency, const Mat& 
     priority_queue<QueueNode, vector<QueueNode>, greater<QueueNode>> pq;
 
     for (Point p:sources) { int id=pixelToNode(p.x,p.y,w); dist[id]=0; pq.push({id,0}); }
-    const int dx[4]={1,-1,0,0}, dy[4]={0,0,1,-1};
+    const int dx[8]={1,-1, 0,  0, 1,  1, -1, -1};
+    const int dy[8]={0, 0, 1, -1, 1, -1,  1, -1};
     // Pops the pixel with the lowest accumulated cost and checks its 4 immediate neighbors
     while (!pq.empty()) {
         auto cur=pq.top(); pq.pop();
@@ -190,13 +191,16 @@ static vector<float> dijkstra(const Mat& image, const Mat& saliency, const Mat& 
         // Utilizes custom parameters to determine how expensive it is to traverse from the seed pixel to the neighbor pixels
         // The more salient a pixel is the cheaper the traversal is, and crossing sharp color boundries is penalized.
         // Dark areas are cheaper than brighter areas.
-        for (int k=0;k<4;++k) {
+        for (int k=0;k<8;++k) {
             int nx=x+dx[k], ny=y+dy[k]; if(nx<0||nx>=w||ny<0||ny>=h) continue;
             double color=colorDistance(image.at<Vec3b>(y,x), image.at<Vec3b>(ny,nx));
 
             // Cheap travel along dark pixels; expensive travel into the bright background.
             double darkness=(black.at<float>(y,x)+black.at<float>(ny,nx))*0.5;
-            double cost=0.025 + alpha*(1.0-(saliency.at<float>(y,x)+saliency.at<float>(ny,nx))*0.5) + beta*color + 1.8*(1.0-darkness);
+            double cost=0.025 + alpha*(1.0-(saliency.at<float>(y,x)+saliency.at<float>(ny,nx))*0.5) + beta*color; //+ 1.8*(1.0-darkness);
+            double stepLength = (dx[k] != 0 && dy[k] != 0) ? sqrt(2.0) : 1.0;
+
+            cost = cost * stepLength;
             int next=pixelToNode(nx,ny,w); double nd=cur.distance+cost;
             if(nd<dist[next]) { 
                 dist[next]=static_cast<float>(nd); 
@@ -210,14 +214,21 @@ static vector<float> dijkstra(const Mat& image, const Mat& saliency, const Mat& 
 /// @brief Calculates Eucladian distance between colors
 /// @param a 
 /// @param b 
-/// @return Calculated Distance
+/// @return Calculated Distance 0.0 (Identical Colors) 1.0 (Max contrast)
 static double colorDistance(const Vec3b& a, const Vec3b& b) {
     double db=double(a[0])-b[0], dg=double(a[1])-b[1], dr=double(a[2])-b[2];
     return sqrt(db*db+dg*dg+dr*dr)/(255.0*sqrt(3.0));
 }
 
-static Mat makeMask(const Mat& black, const vector<float>& distances, double pathTau,
-                    double blackThreshold, double pathThreshold, int closeSize) {
+/// @brief Creates a black and white segmentation mask for comparing outputs to kaggle dataset 
+/// @param black 
+/// @param distances 
+/// @param pathTau 
+/// @param blackThreshold 
+/// @param pathThreshold 
+/// @param closeSize 
+/// @return Mask after morphology for smoothing
+static Mat makeMask(const Mat& black, const vector<float>& distances, double pathTau, double blackThreshold, double pathThreshold, int closeSize) {
     Mat mask(black.size(), CV_8U, Scalar(0));
     for(int y=0;y<black.rows;++y) for(int x=0;x<black.cols;++x) {
         double path=exp(-distances[pixelToNode(x,y,black.cols)]/pathTau);
@@ -225,10 +236,17 @@ static Mat makeMask(const Mat& black, const vector<float>& distances, double pat
         if(black.at<float>(y,x)>=blackThreshold && path>=pathThreshold) mask.at<uchar>(y,x)=255;
     }
     int k=max(3,closeSize|1);
+    // Morphology closing which fills pinholes, smooths borders, and bridges small gaps
     morphologyEx(mask,mask,MORPH_CLOSE,getStructuringElement(MORPH_ELLIPSE,Size(k,k)));
     return mask;
 }
 
+/// @brief 
+/// @param image 
+/// @param mask 
+/// @param minArea 
+/// @param count 
+/// @return 
 static Mat visualizeRegions(const Mat& image, const Mat& mask, int minArea, int& count) {
     Mat labels, stats, centroids;
     count=connectedComponentsWithStats(mask,labels,stats,centroids,8,CV_32S);
@@ -248,6 +266,7 @@ static Mat visualizeRegions(const Mat& image, const Mat& mask, int minArea, int&
     count=kept; return out;
 }
 
+// Retuns image with red added to the most prominent areas.
 static Mat colorize(const Mat& src) {
     Mat u8,out; 
     src.convertTo(u8,CV_8U,255.0); 
@@ -262,7 +281,7 @@ int main(int argc,char** argv) {
         Mat original=imread(argv[1],IMREAD_COLOR);
         if(original.empty()) throw runtime_error(string("Could not load image: ")+argv[1]);
         const string outDir=argc>=3?argv[2]:".";
-        const int maxDimension=900;
+        const int maxDimension=2000;
         double scale=min(1.0,double(maxDimension)/max(original.cols,original.rows));
         Mat image; resize(original,image,Size(),scale,scale,INTER_AREA);
         cout<<"Processing "<<image.cols<<" x "<<image.rows<<"\n";
@@ -283,11 +302,13 @@ int main(int argc,char** argv) {
         if(points.empty()) throw runtime_error("No dark-frame source maxima found; lower sourceThreshold or minBlackForSource.");
         cout<<"Selected "<<points.size()<<" local-maximum Dijkstra sources\n";
 
+        //
         Mat sourceView=image.clone(); for(size_t i=0;i<points.size();++i) {
             circle(sourceView,points[i],4,Scalar(0,0,255),FILLED);
             putText(sourceView,to_string(i+1),points[i]+Point(5,-4),FONT_HERSHEY_SIMPLEX,0.35,Scalar(0,255,0),1);
         }
 
+        //
         vector<float> distances=dijkstra(image,saliency,black,points,alpha,beta);
         Mat path(black.size(),CV_32F);
         for(int y=0;y<path.rows;++y) for(int x=0;x<path.cols;++x)
