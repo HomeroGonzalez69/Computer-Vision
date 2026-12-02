@@ -1,0 +1,76 @@
+{
+  "status": "draft model-generated pseudo-labels; manually review before using as ground truth",
+  "masks": {
+    "glasses": {
+      "file": "glasses.png",
+      "source_prediction": "predictions/glasses/salient_object_mask.png",
+      "size": [
+        3000,
+        1385
+      ],
+      "type": "binary foreground"
+    },
+    "bird": {
+      "file": "bird.png",
+      "source_prediction": "predictions/bird/salient_object_mask.png",
+      "size": [
+        6000,
+        3368
+      ],
+      "type": "binary foreground"
+    },
+    "fish": {
+      "file": "fish.png",
+      "source_prediction": "predictions/fish/salient_object_mask.png",
+      "size": [
+        6000,
+        3368
+      ],
+      "type": "binary foreground"
+    },
+    "airplane_1": {
+      "file": "airplane_1.png",
+      "source_prediction": "predictions/jet/instances/000_airplane.png",
+      "size": [
+        2618,
+        1476
+      ],
+      "type": "binary instance mask"
+    },
+    "airplane_2": {
+      "file": "airplane_2.png",
+      "source_prediction": "predictions/jet/instances/001_airplane.png",
+      "size": [
+        2618,
+        1476
+      ],
+      "type": "binary instance mask"
+    },
+    "airplane_3": {
+      "file": "airplane_3.png",
+      "source_prediction": "predictions/jet/instances/002_airplane.png",
+      "size": [
+        2618,
+        1476
+      ],
+      "type": "binary instance mask"
+    },
+    "airplane_4": {
+      "file": "airplane_4.png",
+      "source_prediction": "predictions/jet/instances/003_airplane.png",
+      "size": [
+        2618,
+        1476
+      ],
+      "type": "binary instance mask"
+    },
+    "airplanes_all": {
+      "file": "airplanes_all.png",
+      "size": [
+        2618,
+        1476
+      ],
+      "type": "union of four airplane proposals"
+    }
+  }
+}
